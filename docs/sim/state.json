@@ -16,6 +16,16 @@
    "bench": 1.0,
    "ew": 1.0,
    "intraday": false
+  },
+  {
+   "date": "2026-11-30",
+   "equity": 10000,
+   "cash": 10000,
+   "m6040": 1.0016,
+   "pos": 0.0,
+   "bench": 1.00439,
+   "ew": 1.00143,
+   "intraday": true
   }
  ],
  "base": {
