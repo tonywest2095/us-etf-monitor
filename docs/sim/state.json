@@ -3,7 +3,22 @@
  "cash0": 10000,
  "cash": 10000,
  "positions": {},
- "pending": [],
+ "pending": [
+  {
+   "code": "PDBC",
+   "side": "buy",
+   "amount": 750.0,
+   "prio": 1,
+   "date": "2026-11-30",
+   "reason": "左侧·RSI破30（29.4），目标仓位 8%",
+   "meta": {
+    "kind": "left",
+    "grade": 1,
+    "stop": null,
+    "title": "左侧·RSI破30"
+   }
+  }
+ ],
  "trades": [],
  "closed": [],
  "nav": [
@@ -21,11 +36,11 @@
    "date": "2026-11-30",
    "equity": 10000,
    "cash": 10000,
-   "m6040": 1.0016,
+   "m6040": 1.00393,
    "pos": 0.0,
-   "bench": 1.00439,
-   "ew": 1.00143,
-   "intraday": true
+   "bench": 1.00459,
+   "ew": 1.00221,
+   "intraday": false
   }
  ],
  "base": {
@@ -61,5 +76,5 @@
   "IBIT": 33.86000061035156,
   "_bench": 728.3200073242188
  },
- "last_decide": "2026-11-27"
+ "last_decide": "2026-11-30"
 }
