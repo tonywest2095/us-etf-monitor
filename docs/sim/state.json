@@ -1,25 +1,47 @@
 {
  "start": "2026-11-27",
  "cash0": 10000,
- "cash": 10000,
- "positions": {},
- "pending": [
+ "cash": 9252.852776034546,
+ "positions": {
+  "PDBC": {
+   "shares": 42,
+   "cost": 747.147223965454,
+   "invested": 747.147223965454,
+   "realized": 0.0,
+   "entry": "2026-12-01",
+   "took": [],
+   "trail": false,
+   "last_px": 17.844999313354492,
+   "hh": 17.789219618225097,
+   "kind": "left",
+   "grade": 1,
+   "stop": null,
+   "title": "左侧·RSI破30",
+   "today_buy": [
+    "2026-12-01",
+    42,
+    747.147223965454
+   ],
+   "last_add": 17.789219618225097,
+   "day_pnl": 2.34,
+   "float_pnl": 2.34
+  }
+ },
+ "pending": [],
+ "trades": [
   {
+   "date": "2026-12-01",
    "code": "PDBC",
-   "side": "buy",
-   "amount": 750.0,
-   "prio": 1,
-   "date": "2026-11-30",
-   "reason": "左侧·RSI破30（29.4），目标仓位 8%",
-   "meta": {
-    "kind": "left",
-    "grade": 1,
-    "stop": null,
-    "title": "左侧·RSI破30"
-   }
+   "name": "综合商品ETF",
+   "side": "买入",
+   "px": 17.789,
+   "shares": 42,
+   "amount": 747.15,
+   "fee": 0.0,
+   "pnl": null,
+   "reason": "左侧·RSI破30（29.4），目标仓位 8%"
   }
  ],
- "trades": [],
  "closed": [],
  "nav": [
   {
@@ -41,6 +63,16 @@
    "bench": 1.00459,
    "ew": 1.00221,
    "intraday": false
+  },
+  {
+   "date": "2026-12-01",
+   "equity": 10002.34,
+   "cash": 9252.85,
+   "m6040": 1.00106,
+   "pos": 7.5,
+   "bench": 1.01433,
+   "ew": 1.00957,
+   "intraday": true
   }
  ],
  "base": {
