@@ -122,3 +122,24 @@ def test_day_and_float_pnl():
     sim.mark(st, {"A": 1.2}, "2026-01-06", False, "X", {"A": 1.0})
     assert abs(p["day_pnl"] - (1000 * 0.2 + nb * 1.2 - cb)) < 0.01
     assert abs(p["float_pnl"] - (p["shares"] * 1.2 - p["cost"])) < 0.01
+
+
+def test_dividend_credit_keeps_position_consistent():
+    import pandas as pd
+    from us_etf_monitor import data, indicators as ind
+    idx = pd.bdate_range("2026-11-02", periods=25)
+    px = [18.0] * 23 + [13.5, 13.4]                       # 第 24 天除息 4.49
+    raw = pd.DataFrame(dict(open=px, high=px, low=px, close=px, volume=1e6,
+                            div=[0.0] * 23 + [4.49, 0.0]), index=idx)
+    f = ind.enrich(data.adjust(raw))
+    st = sim.new_state("2026-11-02")
+    st["positions"]["P"] = dict(shares=42, cost=42 * 18.0, invested=42 * 18.0, realized=0.0,
+                                entry=str(idx[20].date()), took=[], trail=False, last_px=18.0, hh=18.0,
+                                kind="left", grade=1, stop=None, title="t")
+    cash0 = st["cash"]
+    sim.credit_divs(st, {"P": f}, {"P": "P"}, str(idx[-1].date()))
+    p = st["positions"]["P"]
+    assert abs(st["cash"] - cash0 - 42 * 4.49 * 0.9) < 1e-6
+    assert abs(p["cost"] / 42 - 13.959) < 0.01             # 成本与复权价同口径：18 - 4.041
+    sim.credit_divs(st, {"P": f}, {"P": "P"}, str(idx[-1].date()))
+    assert abs(st["cash"] - cash0 - 42 * 4.49 * 0.9) < 1e-6   # 不重复入账

@@ -323,6 +323,36 @@ def backtest(frames: dict, names: dict, bench_code: str, years: int = C.SIM_BACK
     return st
 
 
+def credit_divs(st: dict, frames: dict, names: dict, latest: str):
+    """持仓经过除息日：现金按税后分红入账，持仓的成本、止损、最高价按同一比例下调，
+    与税后复权价保持一个口径（否则除息当天会被误判成大跌、触发止损）。"""
+    done = st.setdefault("div_done", {})
+    for c, p in list(st["positions"].items()):
+        f = frames.get(c)
+        if f is None or "cash_div" not in f:
+            continue
+        since = pd.Timestamp(done.get(c, p["entry"]))
+        hit = f[(f.index > since) & (f.index <= pd.Timestamp(latest)) & (f["cash_div"] > 0)]
+        for t, row in hit.iterrows():
+            gross = p["shares"] * float(row.cash_div)
+            net = gross * (1 - C.DIV_WITHHOLD)
+            i = f.index.get_loc(t)
+            adj_prev = float(f["close"].iloc[i - 1]) if i > 0 else float(row.close)
+            net_ps = float(row.cash_div) * (1 - C.DIV_WITHHOLD)
+            k = adj_prev / (adj_prev + net_ps)          # 除息前一天：复权价 / 原始价
+            st["cash"] += net
+            for key in ("cost", "invested"):
+                p[key] = p[key] * k
+            for key in ("hh", "last_add", "stop"):
+                if p.get(key):
+                    p[key] = p[key] * k
+            st["trades"].append(dict(date=str(t.date()), code=c, name=names.get(c, c), side="分红",
+                                     px=round(float(row.cash_div), 4), shares=p["shares"], amount=round(net, 2),
+                                     fee=round(gross - net, 2), pnl=None,
+                                     reason=f"每股 ${float(row.cash_div):.2f}，扣 {C.DIV_WITHHOLD * 100:.0f}% 预扣税后入账"))
+        done[c] = latest
+
+
 def run_live(out: Path, pool: list, frames: dict, session: str, latest: str, generated: str,
              bench_code: str = C.BENCHMARK["code"], demo: bool = False) -> dict | None:
     sd = out / "sim"
@@ -339,6 +369,7 @@ def run_live(out: Path, pool: list, frames: dict, session: str, latest: str, gen
         st = new_state(latest)
         st["base"] = {c: v for c, v in px.items() if c in names}
         st["base"]["_bench"] = px[bench_code]
+    credit_divs(st, frames, names, latest)
     fill(st, bars, names, latest)
     mark(st, px, latest, not close, bench_code, {c: float(r[1].close) for c, r in rows.items()})
     if close and st["last_decide"] != latest:
@@ -635,7 +666,7 @@ def render(st, bt, px: dict, names: dict, session: str, generated: str) -> str:
         h.append('<div class="tblwrap"><table><thead><tr><th>日期</th><th>ETF</th><th>方向</th><th>成交价</th>'
                  '<th>股数</th><th>金额</th><th>盈亏</th><th style="text-align:left">原因</th></tr></thead><tbody>' + "".join(
                      f'<tr><td class="num">{t["date"][5:]}</td><td>{E(t["name"])}<span class="cd">{t["code"]}</span></td>'
-                     f'<td class="{"up" if t["side"] == "买入" else "down"}">{t["side"]}</td><td class="num">{t["px"]:.3f}</td>'
+                     f'<td class="{"up" if t["side"] in ("买入", "分红") else "down"}">{t["side"]}</td><td class="num">{t["px"]:.3f}</td>'
                      f'<td class="num">{t["shares"]:,}</td><td class="num">{_money(t["amount"])}</td>'
                      f'<td class="num {"" if t["pnl"] is None else "up" if t["pnl"] > 0 else "down"}">'
                      f'{"—" if t["pnl"] is None else _money(t["pnl"], True)}</td>'

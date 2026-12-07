@@ -218,7 +218,9 @@ def test_tiingo_cache_incremental_and_refetch_on_dividend(tmp_path, monkeypatch)
         calls.append(start)
         if start == C.HISTORY_START:
             return data.parse_tiingo(rows(idx if len(calls) == 1 else idx2, scale=1.0 if len(calls) == 1 else 0.95))
-        return data.parse_tiingo(rows([d for d in idx2 if d >= pd.Timestamp(start)], div_on=div_on))
+        # 有新分红时 Tiingo 会把历史复权价整体下调，重叠那天对不上 -> 应整段重拉
+        return data.parse_tiingo(rows([d for d in idx2 if d >= pd.Timestamp(start)], div_on=div_on,
+                                      scale=0.95 if div_on is not None else 1.0))
     monkeypatch.setattr(data, "fetch_yf_batch", lambda codes, start: {})
     monkeypatch.setattr(data, "fetch_tiingo", fake)
     monkeypatch.setattr(data, "fetch_stooq", lambda c, s: (_ for _ in ()).throw(data.DataError("x")))
@@ -229,3 +231,31 @@ def test_tiingo_cache_incremental_and_refetch_on_dividend(tmp_path, monkeypatch)
     div_on = idx2[-1]                                        # 增量里出现分红 -> 整段重拉
     out, src, _ = data.fetch_all(["XLE"], tmp_path, None)
     assert calls[-1] == C.HISTORY_START and src["XLE"] == "tiingo"
+
+
+def test_missing_special_dividend_is_repaired_and_flagged():
+    idx = pd.bdate_range("2026-11-20", periods=12)
+    px = [17.9] * 9 + [13.4, 13.35, 13.3]
+    raw = pd.DataFrame(dict(open=px, high=px, low=px, close=px, volume=1e6, div=0.0), index=idx)
+    probs = []
+    r1 = raw.copy()
+    data.repair_divs("XXX", r1, probs)                      # 没有覆盖值、也没有 Tiingo：提醒
+    assert probs and "漏记" in probs[0]
+    old = C.DIV_OVERRIDES.copy()
+    C.DIV_OVERRIDES["XXX"] = {str(idx[9].date()): 4.49}
+    try:
+        r2, probs2 = raw.copy(), []
+        data.repair_divs("XXX", r2, probs2)
+        assert r2["div"].iloc[9] == 4.49 and not probs2
+        adj = data.adjust(r2)
+        assert abs(adj["close"].iloc[8] / adj["close"].iloc[9] - 1) < 0.05   # 复权后不再是 -25% 的假暴跌
+    finally:
+        C.DIV_OVERRIDES.clear(); C.DIV_OVERRIDES.update(old)
+
+
+def test_tiingo_prices_not_adjusted_twice():
+    idx = pd.bdate_range("2026-11-20", periods=3)
+    r = pd.DataFrame(dict(open=[10.0] * 3, high=[10.0] * 3, low=[10.0] * 3, close=[10.0, 10.0, 10.0],
+                          volume=1.0, div=[0, 0.5, 0]), index=idx)
+    a = data.adjust(r, prices_adjusted=True)
+    assert a["close"].tolist() == [10.0] * 3 and a["cash_div"].iloc[1] == 0.5

@@ -95,7 +95,7 @@ def next_sessions(d: date, n: int = 5) -> list[date]:
 
 
 # ------------------------------------------------------------------ 复权
-def adjust(raw: pd.DataFrame, withhold: float = C.DIV_WITHHOLD) -> pd.DataFrame:
+def adjust(raw: pd.DataFrame, withhold: float = C.DIV_WITHHOLD, prices_adjusted: bool = False) -> pd.DataFrame:
     """原始价（已拆股调整）+ 每股分红 -> 税后复权价。
 
     除息日 t 的复权因子：对 t 之前的所有价格乘以 (1 - 净分红 / 前收)，净分红 = 分红 × (1-预扣税)。
@@ -106,11 +106,14 @@ def adjust(raw: pd.DataFrame, withhold: float = C.DIV_WITHHOLD) -> pd.DataFrame:
     pc = d["close"].shift(1)
     step = (1 - div / pc).where(div > 0, 1.0).fillna(1.0)
     factor = step[::-1].cumprod()[::-1].shift(-1, fill_value=1.0)
+    if prices_adjusted:          # Tiingo / Stooq 给的已经是复权价，不能再调一次
+        factor = pd.Series(1.0, index=d.index)
     out = pd.DataFrame(index=d.index)
     for c in ["open", "high", "low", "close"]:
         out[c] = d[c] * factor
     out["volume"] = d["volume"].astype(float)
     out["amount"] = d["close"] * d["volume"]
+    out["cash_div"] = d["div"].fillna(0.0)          # 每股现金分红（税前），模拟盘按它给持仓入账
     return out
 
 
@@ -144,7 +147,7 @@ def parse_tiingo(rows: list) -> pd.DataFrame:
     """Tiingo daily prices JSON。用 adj* 字段（Tiingo 已含拆股与全额分红复权），div 记 0 不再二次复权。"""
     recs = [dict(date=r["date"][:10], open=r.get("adjOpen"), high=r.get("adjHigh"), low=r.get("adjLow"),
                  close=r.get("adjClose"), volume=r.get("adjVolume") or r.get("volume"),
-                 div=float(r.get("divCash") or 0) + abs(float(r.get("splitFactor") or 1) - 1))
+                 div=float(r.get("divCash") or 0))
             for r in rows or []]
     if not recs:
         return _clean(pd.DataFrame())
@@ -293,14 +296,14 @@ def fetch_all(codes: list[str], cache_dir: Path | None, want: date | None):
                 full = None
                 if old is not None and len(old) > 30:
                     inc = fn(c, old.index[-10].strftime("%Y-%m-%d"))
-                    if len(inc) and inc["div"].iloc[1:].sum() == 0 and \
-                            abs(inc["close"].iloc[0] / old["close"].get(inc.index[0], np.nan) - 1) < 1e-4:
+                    # 新分红/拆股会让数据源把历史复权价整体改掉，重叠那天对不上就整段重拉
+                    if len(inc) and abs(inc["close"].iloc[0] / old["close"].get(inc.index[0], np.nan) - 1) < 1e-4:
                         full = merge(old, inc)
                 if full is None:
                     full = fn(c, C.HISTORY_START)
                 if sub is not None and len(full):
                     sub.mkdir(parents=True, exist_ok=True)
-                    full.assign(div=0.0).to_csv(_cache_path(sub, c))
+                    full.to_csv(_cache_path(sub, c))
                 if len(full) == 0:
                     continue
                 if c not in raw or full.index[-1] > raw[c].index[-1]:
@@ -310,18 +313,44 @@ def fetch_all(codes: list[str], cache_dir: Path | None, want: date | None):
             except Exception as e:  # noqa: BLE001
                 print(f"[warn] {c} {s_name}: {e}")
 
+    for c in [c for c in raw if src.get(c) == "yfinance"]:
+        repair_divs(c, raw[c], problems)
+
     out = {}
     for c in codes:
         if c in raw and len(raw[c]) >= 30:
             if cache_dir and src[c] == "yfinance":
                 cache_dir.mkdir(parents=True, exist_ok=True)
                 raw[c].to_csv(_cache_path(cache_dir, c))
-            out[c] = adjust(raw[c]) if src[c] == "yfinance" else adjust(raw[c], 0.0)
+            out[c] = adjust(raw[c]) if src[c] == "yfinance" else adjust(raw[c], prices_adjusted=True)
         elif caches[c] is not None and len(caches[c]) >= 30:
             out[c], src[c] = adjust(caches[c]), "cache"
         else:
             problems.append(f"{c} 所有数据源都取不到，已从本期报告剔除")
     return out, src, problems
+
+
+def repair_divs(code: str, raw: pd.DataFrame, problems: list):
+    """补漏记的分红：先用 config.DIV_OVERRIDES，再对近 15 天的大跳空用 Tiingo 的 divCash 核对。原地修改 raw。"""
+    for d, amt in C.DIV_OVERRIDES.get(code, {}).items():
+        t = pd.Timestamp(d)
+        if t in raw.index and raw.at[t, "div"] == 0:
+            raw.at[t, "div"] = amt
+    if code.startswith("^"):
+        return
+    tail = raw.tail(15)
+    gap = tail["open"] / raw["close"].shift(1).reindex(tail.index) - 1
+    sus = tail.index[(gap.abs() > C.GAP_SUSPECT) & (tail["div"] == 0)]
+    for t in sus:
+        try:
+            tg = fetch_tiingo(code, (t - pd.Timedelta(days=3)).strftime("%Y-%m-%d"))
+            if t in tg.index and tg.at[t, "div"] > 0:
+                raw.at[t, "div"] = float(tg.at[t, "div"])
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+        problems.append(f"{code} {t.date()} 开盘跳空 {gap[t] * 100:+.0f}% 但没有分红/拆股记录，"
+                        "可能是数据源漏记（特别派息或拆股），这只的信号先别用")
 
 
 # ------------------------------------------------------------------ 演示数据
