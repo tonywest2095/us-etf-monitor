@@ -41,6 +41,10 @@ h2 small{font-size:12.5px;font-weight:400;color:var(--mute)}
 .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .mute{color:var(--mute)} .up{color:var(--up)} .down{color:var(--down)}
 .head{display:flex;flex-direction:column;gap:6px}
+.hrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.theme-btn{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;
+  padding:4px 11px;font:12.5px/1.4 var(--font);cursor:pointer;white-space:nowrap;margin-top:2px}
+.theme-btn:active{transform:scale(.96)}
 .head .meta{font-size:12.5px;color:var(--mute);display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center}
 .badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:4px;background:var(--accent);color:var(--card)}
 .badge.noon{background:var(--warn)}
@@ -196,6 +200,18 @@ def usd_m(v):
     if v is None:
         return "—"
     return f"${v / 1000:,.1f}B" if v >= 1000 else f"${v:,.0f}M"
+
+
+# 深色 / 亮色切换：选择记在本机浏览器里；没选过就跟随系统。head 里先执行，避免打开时闪一下
+THEME_HEAD = ("<script>try{var t=localStorage.getItem('theme');"
+              "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>")
+THEME_BTN = '<button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色/亮色">亮色</button>'
+THEME_JS = """(function(){var b=document.getElementById('themeBtn');if(!b)return;var R=document.documentElement;
+function cur(){var t=R.getAttribute('data-theme');if(t)return t;
+ return window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+function label(){b.textContent=cur()==='dark'?'☀ 亮色':'☾ 深色'}
+b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark';R.setAttribute('data-theme',n);
+ try{localStorage.setItem('theme',n)}catch(e){}label()});label()})();"""
 
 
 def pct(v, nd=1, color=True):
@@ -398,7 +414,7 @@ def render(res: dict, info: dict) -> str:
     title = "美股 ETF 低吸高抛日报"
     sn, scls = SESSION_CN[session]
     srcs = sorted({SOURCE_CN.get(r["source"], r["source"]) for r in rows})
-    h = [f'<header class="head"><h1>{title}</h1>'
+    h = [f'<header class="head"><div class="hrow"><h1>{title}</h1>{THEME_BTN}</div>'
          f'<div class="meta"><span class="badge {scls}">{sn}</span><span>行情日 {info["date"]}</span>'
          f'<span>北京 {info["generated_bj"][5:]} 生成（美东 {info["generated"][-5:]}）</span><span>{len(rows)} 只 · {E("、".join(srcs))}</span>'
          f'<a href="sim.html">模拟盘收益 →</a></div></header>']
@@ -518,8 +534,8 @@ def render(res: dict, info: dict) -> str:
 
     return (f'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{title}</title><style>{CSS}</style></head><body><div class="wrap">'
-            + "\n".join(h) + f"</div><script>{JS}</script></body></html>")
+            f'<title>{title}</title>{THEME_HEAD}<style>{CSS}</style></head><body><div class="wrap">'
+            + "\n".join(h) + f"</div><script>{JS}\n{THEME_JS}</script></body></html>")
 
 
 def text_summary(res: dict, info: dict, url: str = "") -> str:

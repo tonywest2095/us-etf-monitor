@@ -596,13 +596,13 @@ def sig_table(st) -> str:
 
 
 def render(st, bt, px: dict, names: dict, session: str, generated: str) -> str:
-    from .report import CSS
+    from .report import CSS, THEME_BTN, THEME_HEAD, THEME_JS
     p = perf(st)
     pb = perf(bt)
     nav = st["nav"]
     live_days = len(nav)
     sess = {"close": "收盘", "noon": "午盘", "mid": "盘中", "tail": "尾盘"}.get(session, session)
-    h = [f'<header class="head"><h1>美股 ETF 模拟盘 · 自动跟单日报信号</h1>'
+    h = [f'<header class="head"><div class="hrow"><h1>美股 ETF 模拟盘 · 自动跟单日报信号</h1>{THEME_BTN}</div>'
          f'<div class="meta"><span class="badge {"" if session == "close" else "noon"}">{sess}</span>'
          f'<span>{st["start"]} 开户</span><span>初始资金 ${st["cash0"]:,.0f}</span>'
          f'<span>单只上限 {C.SIM_MAX_POS * 100:.0f}%</span><span>更新于 {generated[-11:]}</span>'
@@ -729,5 +729,5 @@ def render(st, bt, px: dict, names: dict, session: str, generated: str) -> str:
 
     return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>美股 ETF 模拟盘</title><style>{CSS}{SIM_CSS}</style></head><body><div class="wrap">'
-            + "\n".join(h) + "</div></body></html>")
+            f'<title>美股 ETF 模拟盘</title>{THEME_HEAD}<style>{CSS}{SIM_CSS}</style></head><body><div class="wrap">'
+            + "\n".join(h) + f"</div><script>{THEME_JS}</script></body></html>")
